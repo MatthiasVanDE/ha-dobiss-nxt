@@ -248,26 +248,36 @@ class DobissHub:
         so an existing installation keeps its device ids. Automations and
         scripts that address a Dobiss output by device keep working.
         """
-        info = DeviceInfo(
+        return DeviceInfo(
             identifiers={(DOMAIN, identifier)},
             manufacturer=MANUFACTURER,
             name=name,
+            **self._via_server(),
         )
-        if self._server_device_id is not None:
-            info["via_device_id"] = self._server_device_id
-        return info
 
     def energy_device_info(self) -> DeviceInfo:
         """Device entry that groups the energy meter sensors."""
-        info = DeviceInfo(
+        return DeviceInfo(
             identifiers={(DOMAIN, f"energy_{self.client.host}")},
             manufacturer=MANUFACTURER,
             model="NXT energy meter",
             name="Dobiss energy",
+            **self._via_server(),
         )
-        if self._server_device_id is not None:
-            info["via_device_id"] = self._server_device_id
-        return info
+
+    def _via_server(self) -> dict[str, str]:
+        """Return the constructor argument that hangs a device under the server.
+
+        Passed to the constructor rather than set afterwards: since Home
+        Assistant 2026.12 a DeviceInfo is a dataclass, and setting a key on it
+        dict-style is deprecated (it stops working in 2027.12). Before that it
+        was a TypedDict, which takes the same keyword. Left out entirely while
+        the server is not registered yet, because an explicit None would mean
+        "no via device" and unlink an existing tree.
+        """
+        if self._server_device_id is None:
+            return {}
+        return {"via_device_id": self._server_device_id}
 
     # -- helpers -----------------------------------------------------------
     def is_ignored(self, address: int) -> bool:

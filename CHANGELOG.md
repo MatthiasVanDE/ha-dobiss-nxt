@@ -3,6 +3,15 @@
 All notable changes are recorded here. This project follows
 [semantic versioning](https://semver.org/).
 
+## [2.1.2] - 2026-12-11
+
+### Fixed
+
+- Home Assistant 2026.12 logged a deprecation warning at startup because the output
+  and energy devices set `via_device_id` on their device info dict-style. Device infos
+  are dataclasses since 2026.12, and that form stops working in 2027.12. The link to
+  the NXT server is now passed to the constructor, which older versions accept too.
+
 ## [2.1.1] - 2026-11-24
 
 ### Fixed
