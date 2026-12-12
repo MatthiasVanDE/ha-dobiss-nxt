@@ -217,8 +217,3 @@ its history, its automations and its dashboards.
 
 - The `number` platform, which existed only to hold a default duration for the climate
   service. That duration is a parameter of the service now.
-
-### Reported upstream
-
-The defects above that also exist in `kesteraernoudt/dobiss` have been reported on that
-project's issue tracker.
