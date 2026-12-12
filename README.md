@@ -113,6 +113,8 @@ data:
 - Home Assistant 2025.2 or newer
 - A Dobiss NXT server with the developer API enabled (*General settings* → *API* on the
   NXT). Dobiss does not document from which NXT version that API exists.
+- **No Python dependencies.** The API client lives inside the integration and uses only
+  what Home Assistant already ships.
 
 ### Tested NXT versions
 
@@ -125,8 +127,6 @@ the server does not say which outputs form a cover, and the integration then pai
 by name, as the original integration did. If you run another version, please
 [open an issue](https://github.com/MatthiasVanDE/ha-dobiss-nxt/issues) with the version
 and whether everything works, so it can be added here.
-- **No Python dependencies.** The API client lives inside the integration and uses only
-  what Home Assistant already ships.
 
 ## What is not covered
 
