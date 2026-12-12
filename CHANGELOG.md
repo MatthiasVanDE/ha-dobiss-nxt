@@ -3,6 +3,19 @@
 All notable changes are recorded here. This project follows
 [semantic versioning](https://semver.org/).
 
+## [2.2.4] - 2026-12-12
+
+### Fixed
+
+- Up and down outputs pair into covers as they did in `kesteraernoudt/dobiss`, so a cover
+  keeps its entity after switching. The partner an up output names in its lock
+  (`settings.locks`, NXT 3.0 and later) is taken whatever icon it has; it used to need a
+  down icon, and a cover whose down output had another icon was paired by name instead,
+  or not at all. Locks are settled for every cover before any pairing by name, so a name
+  can no longer take a partner a lock points to. Pairing by name prefers the exact
+  spelling, as the old integration compared letter for letter, and among outputs with
+  the same name the one on the same module.
+
 ## [2.2.3] - 2026-12-12
 
 ### Fixed

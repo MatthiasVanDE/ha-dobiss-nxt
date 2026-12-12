@@ -297,11 +297,15 @@ class DobissClient:
     def _match_covers(
         outputs: dict[SubscriptionKey, DobissOutput],
     ) -> dict[str, DobissCover]:
-        """Pair up/down outputs into covers.
+        """Pair up/down outputs into covers, the way the original integration did.
 
-        From NXT 3.0 the server states the pairing in ``settings.locks``, which
-        is authoritative and survives typos in output names. Older servers need
-        the name heuristic that the original integration used.
+        From NXT 3.0 an up output names the channel of its partner on the same
+        module in ``settings.locks``. That is authoritative whatever icon the
+        partner has, and it is settled for every cover first, so a name can
+        never take a partner that a lock points to. Older servers, and up
+        outputs without a usable lock, are paired by name with an output that
+        has a down icon: the same name, or "… op"/"… neer" and "… open"/
+        "… dicht" for a Velux.
         """
         covers: dict[str, DobissCover] = {}
         used: set[SubscriptionKey] = set()
@@ -316,35 +320,59 @@ class DobissClient:
                     return text[: -len(suffix)].strip()
             return text
 
+        def _partner_name(name: str) -> str:
+            text = name.strip()
+            for suffix, opposite in _BUDDY_SUFFIXES:
+                if text.lower().endswith(suffix):
+                    return text[: -len(suffix)].strip() + opposite
+            return text
+
+        def _pair(up: DobissOutput, down: DobissOutput) -> None:
+            used.add(up.info.key)
+            used.add(down.info.key)
+            cover = DobissCover(up=up, down=down, name=_display_name(up.info.name))
+            covers[cover.unique_id] = cover
+
+        by_name: list[DobissOutput] = []
         for up in ups:
-            partner: DobissOutput | None = None
+            if up.info.key in used:
+                # Another up output's lock already claimed this one.
+                continue
             lock = up.info.lock_channel
-            if lock is not None:
-                partner = outputs.get((up.info.address, lock))
-                if partner is not None and not partner.info.is_cover_down:
-                    partner = None
-            if partner is None:
-                wanted = up.info.name.strip()
-                for suffix, opposite in _BUDDY_SUFFIXES:
-                    if wanted.lower().endswith(suffix):
-                        wanted = wanted[: -len(suffix)].strip() + opposite
-                        break
-                partner = next(
-                    (
-                        d
-                        for d in downs
-                        if d.info.name.strip().lower() == wanted.lower()
-                        and d.info.key not in used
-                    ),
-                    None,
-                )
-            if partner is None or partner.info.key in used:
+            partner = None if lock is None else outputs.get((up.info.address, lock))
+            if (
+                partner is None
+                or partner.info.key == up.info.key
+                or partner.info.key in used
+            ):
+                by_name.append(up)
+                continue
+            _pair(up, partner)
+
+        for up in by_name:
+            if up.info.key in used:
+                continue
+            wanted = _partner_name(up.info.name)
+            candidates = [
+                d
+                for d in downs
+                if d.info.key not in used
+                and d.info.name.strip().lower() == wanted.lower()
+            ]
+            if not candidates:
                 _LOGGER.debug("No matching down output for %s", up.info.name)
                 continue
-            used.add(up.info.key)
-            used.add(partner.info.key)
-            cover = DobissCover(up=up, down=partner, name=_display_name(up.info.name))
-            covers[cover.unique_id] = cover
+            # The original integration compared names letter for letter, so an
+            # exact match goes first. Among outputs with the same name, the one
+            # on the same module is the likely partner.
+            partner = min(
+                candidates,
+                key=lambda d: (
+                    d.info.name.strip() != wanted,
+                    d.info.address != up.info.address,
+                ),
+            )
+            _pair(up, partner)
         return covers
 
     def cover_member_keys(self) -> set[SubscriptionKey]:

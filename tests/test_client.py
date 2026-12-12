@@ -125,6 +125,82 @@ def test_cover_pairing_falls_back_to_names(discover_payload) -> None:
     assert not by_name["Living room shutter"].is_velux
 
 
+UP, DOWN, PLUG = 3, 4, 1
+
+
+def _pairs(*subjects: tuple[str, int, int, int, int | None]) -> set[str]:
+    """Pair outputs given as (name, address, channel, icon, lock)."""
+    from api.models import DobissOutput, SubjectInfo
+
+    outputs = {}
+    for name, address, channel, icon, lock in subjects:
+        info = SubjectInfo.from_payload(
+            {
+                "name": name,
+                "address": str(address),
+                "channel": str(channel),
+                "type": "1",
+                "icons_id": str(icon),
+                "settings": {"locks": [lock, None]},
+            },
+            {"id": 1, "name": "Rolluiken"},
+        )
+        outputs[info.key] = DobissOutput(info)
+    return set(DobissClient._match_covers(outputs))
+
+
+def test_a_lock_pairs_whatever_icon_the_partner_has() -> None:
+    """The original integration took the lock partner as it was."""
+    assert _pairs(
+        ("Rolluik keuken", 7, 9, UP, 8),
+        ("Rolluik keuken", 7, 8, PLUG, 9),
+    ) == {"dobissid_7_9-dobissid_7_8"}
+
+
+def test_a_name_never_takes_a_partner_a_lock_points_to() -> None:
+    """Locks are settled first, whatever order the outputs come in."""
+    assert _pairs(
+        ("Rolluik", 8, 5, UP, None),
+        ("Rolluik", 8, 0, DOWN, 1),
+        ("Rolluik", 7, 0, DOWN, None),
+        ("Rolluik", 8, 1, UP, 0),
+    ) == {"dobissid_8_1-dobissid_8_0", "dobissid_8_5-dobissid_7_0"}
+
+
+def test_names_prefer_the_exact_spelling() -> None:
+    """The original integration compared letter for letter."""
+    assert _pairs(
+        ("Rolluik Keuken", 7, 1, UP, None),
+        ("rolluik keuken", 7, 0, DOWN, None),
+        ("Rolluik Keuken", 7, 2, DOWN, None),
+    ) == {"dobissid_7_1-dobissid_7_2"}
+
+
+def test_names_prefer_the_same_module() -> None:
+    """Two covers with the same name each keep the relay next to them."""
+    assert _pairs(
+        ("Rolluik", 8, 1, UP, None),
+        ("Rolluik", 7, 0, DOWN, None),
+        ("Rolluik", 8, 0, DOWN, None),
+    ) == {"dobissid_8_1-dobissid_8_0"}
+
+
+def test_a_lock_onto_itself_falls_back_to_names() -> None:
+    """A lock that names the up output's own channel says nothing."""
+    assert _pairs(
+        ("Rolluik", 7, 1, UP, 1),
+        ("Rolluik", 7, 0, DOWN, None),
+    ) == {"dobissid_7_1-dobissid_7_0"}
+
+
+def test_two_up_outputs_locked_together_make_one_cover() -> None:
+    """Each relay drives at most one cover."""
+    assert _pairs(
+        ("Rolluik", 7, 1, UP, 2),
+        ("Rolluik", 7, 2, UP, 1),
+    ) == {"dobissid_7_1-dobissid_7_2"}
+
+
 def test_status_is_applied_and_nulls_are_skipped(
     client: DobissClient, discover_payload, status_payload
 ) -> None:
