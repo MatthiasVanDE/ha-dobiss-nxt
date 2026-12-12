@@ -3,6 +3,18 @@
 All notable changes are recorded here. This project follows
 [semantic versioning](https://semver.org/).
 
+## [2.2.0] - 2026-12-12
+
+### Added
+
+- **Cover settings from `kesteraernoudt/dobiss` are taken over** on the first start
+  after switching ([#11](https://github.com/MatthiasVanDE/ha-dobiss-nxt/issues/11)).
+  Timed covers become position mode, and the per-cover `travelling_time_up` and
+  `travelling_time_down` attributes become per-cover travel times. Until now an
+  upgraded installation silently fell back to basic mode, and in position mode to 55
+  seconds for every cover. Settings already made in this integration are never
+  overwritten.
+
 ## [2.1.2] - 2026-12-11
 
 ### Fixed

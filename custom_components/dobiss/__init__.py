@@ -6,9 +6,12 @@ import logging
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.restore_state import async_get as async_get_restore_state
 
 from .api import Action, DobissError
 from .const import (
@@ -21,12 +24,18 @@ from .const import (
     ATTR_DELAY_ON,
     ATTR_OPTION1,
     ATTR_OPTION2,
+    CONF_COVER_MODE,
+    CONF_COVER_OVERRIDES,
+    CONF_COVER_TRAVEL_DOWN,
+    CONF_COVER_TRAVEL_UP,
+    COVER_MODE_POSITION,
     DOMAIN,
     PLATFORMS,
     SERVICE_ACTION,
     SERVICE_REFRESH,
 )
 from .coordinator import DobissConfigEntry, DobissHub
+from .legacy import legacy_travel_times, uses_timed_covers
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,6 +70,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DobissConfigEntry) -> bo
     hub = DobissHub(hass, entry)
     await hub.async_setup()
     entry.runtime_data = hub
+    _async_take_over_legacy_covers(hass, entry, hub)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
@@ -79,6 +89,74 @@ async def async_unload_entry(hass: HomeAssistant, entry: DobissConfigEntry) -> b
             for service in (SERVICE_ACTION, SERVICE_REFRESH):
                 hass.services.async_remove(DOMAIN, service)
     return unload_ok
+
+
+@callback
+def _async_take_over_legacy_covers(
+    hass: HomeAssistant, entry: DobissConfigEntry, hub: DobissHub
+) -> None:
+    """Carry over the cover settings kesteraernoudt/dobiss kept elsewhere.
+
+    The old integration's timed mode becomes position mode, and the travel
+    times it kept in each cover's state attributes become per-cover travel
+    times. The attributes can only be read from the state restored from the
+    previous run, so this has to happen on the first start after switching:
+    once this integration has run, the stored state no longer carries them.
+
+    Only fills in what is missing, so anything set in this integration's own
+    options wins. Runs before the platforms are set up, so the covers are built
+    with the result, and before the update listener is attached, so the change
+    does not trigger a reload.
+    """
+    options = dict(entry.options)
+    taken_over: list[str] = []
+
+    if CONF_COVER_MODE not in options and uses_timed_covers(options):
+        options[CONF_COVER_MODE] = COVER_MODE_POSITION
+        taken_over.append("position mode")
+
+    overrides = dict(options.get(CONF_COVER_OVERRIDES) or {})
+    registry = er.async_get(hass)
+    restore = async_get_restore_state(hass)
+    imported = 0
+    for cover in hub.client.covers.values():
+        if cover.unique_id in overrides:
+            continue
+        entity_id = registry.async_get_entity_id(
+            Platform.COVER, DOMAIN, cover.unique_id
+        )
+        if entity_id is None:
+            continue
+        if (stored := _stored_state(restore, entity_id)) is None:
+            continue
+        if (times := legacy_travel_times(stored.attributes)) is None:
+            continue
+        overrides[cover.unique_id] = {
+            CONF_COVER_TRAVEL_UP: times[0],
+            CONF_COVER_TRAVEL_DOWN: times[1],
+        }
+        imported += 1
+
+    if imported:
+        options[CONF_COVER_OVERRIDES] = overrides
+        taken_over.append(f"travel times of {imported} cover(s)")
+
+    if taken_over:
+        hass.config_entries.async_update_entry(entry, options=options)
+        _LOGGER.info("Took over from kesteraernoudt/dobiss: %s", ", ".join(taken_over))
+
+
+def _stored_state(restore: Any, entity_id: str) -> Any:
+    """Return the state an entity had at the end of the previous run, if any.
+
+    Home Assistant 2025.x keeps these in a dict keyed by entity id; newer
+    versions look them up through the entity registry instead.
+    """
+    if hasattr(restore, "async_get_stored_state"):
+        stored = restore.async_get_stored_state(entity_id)
+    else:
+        stored = getattr(restore, "last_states", {}).get(entity_id)
+    return None if stored is None else stored.state
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: DobissConfigEntry) -> None:

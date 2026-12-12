@@ -129,6 +129,20 @@ Entity ids, unique ids and device ids are deliberately unchanged, so automations
 scripts and dashboards keep working. Remove the old repository from HACS first, then
 install this one. See [CHANGELOG.md](CHANGELOG.md) for what changed and why.
 
+Cover settings are taken over on the first start after switching (since 2.2.0):
+
+- **Timed covers** (`use_timed_covers`) become *position* mode.
+- **Per-cover travel times** that were set as the `travelling_time_up` and
+  `travelling_time_down` attributes become per-cover travel times under
+  **Options → Cover travel times**. A cover that was still on the old default of
+  55 seconds both ways is left on the global travel times.
+
+Nothing you have already set in this integration's options is overwritten. The old
+travel times can only be read from the state Home Assistant saved when the old
+integration last ran, so this works on that first start only. If you switched with an
+earlier version, the travel times were not carried over: look up the old attribute
+values in the cover's history and enter them under **Cover travel times**.
+
 ## Licence
 
 MIT. Copyright Kester Aernoudt for the original work, Matthias Van der Elst for this
