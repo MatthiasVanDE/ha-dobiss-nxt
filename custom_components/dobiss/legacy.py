@@ -1,14 +1,19 @@
 """Cover settings left behind by kesteraernoudt/dobiss, read for the take-over.
 
-The integration this one replaces kept two cover settings that this one stores
-elsewhere:
+The integration this one replaces kept three cover settings that this one
+stores differently:
 
 * timed (position) mode, as the option ``use_timed_covers``, where this
-  integration uses ``cover_mode``;
+  integration uses ``cover_mode``. Timed was the old default: only an option
+  that was saved as off gave plain covers, so an installation that never opened
+  the options ran timed covers without the key being there;
+* "always report the end position", as the option ``send_end_position_cover``,
+  which this integration expresses as the shortest close time;
 * each cover's travel times, as the state attributes ``travelling_time_up`` and
   ``travelling_time_down``. They were set by writing the cover's state from the
   developer tools, and only survived a restart because the entity restored them
-  from its last state. This integration keeps them in the options.
+  from its last state. A timed cover always published them, even unchanged.
+  This integration keeps them in the options.
 
 Nothing here imports Home Assistant, so it can be tested on its own.
 """
@@ -19,6 +24,7 @@ from collections.abc import Mapping
 from typing import Any
 
 LEGACY_USE_TIMED = "use_timed_covers"
+LEGACY_END_POSITION = "send_end_position_cover"
 LEGACY_TRAVEL_UP = "travelling_time_up"
 LEGACY_TRAVEL_DOWN = "travelling_time_down"
 
@@ -28,10 +34,34 @@ LEGACY_DEFAULT_TRAVEL = 55.0
 #: The largest travel time the options form accepts.
 MAX_TRAVEL = 600.0
 
+#: Close time standing in for "always report the end position": any run longer
+#: than a second counts as having reached the end stop. Zero would switch the
+#: deduction off altogether.
+END_POSITION_CLOSE_TIME = 1
 
-def uses_timed_covers(options: Mapping[str, Any]) -> bool:
-    """Whether the old integration ran its covers in timed mode."""
-    return options.get(LEGACY_USE_TIMED) is True
+
+def uses_timed_covers(options: Mapping[str, Any], *, saw_timed_covers: bool) -> bool:
+    """Whether the old integration ran its covers in timed mode.
+
+    It did unless the option was saved as off. When the option is missing, that
+    can mean an old installation on the default or one that never ran the old
+    integration at all, so the covers' last states decide: only a timed cover
+    published travel times.
+    """
+    value = options.get(LEGACY_USE_TIMED)
+    if value is None:
+        return saw_timed_covers
+    return bool(value)
+
+
+def reports_end_position(options: Mapping[str, Any]) -> bool:
+    """Whether the old integration always reported open or closed after a run."""
+    return options.get(LEGACY_END_POSITION) is True
+
+
+def has_legacy_travel_times(attributes: Mapping[str, Any]) -> bool:
+    """Whether a cover's last state came from an old timed cover."""
+    return LEGACY_TRAVEL_UP in attributes or LEGACY_TRAVEL_DOWN in attributes
 
 
 def legacy_travel_times(attributes: Mapping[str, Any]) -> tuple[float, float] | None:

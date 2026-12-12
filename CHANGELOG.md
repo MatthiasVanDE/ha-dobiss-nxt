@@ -3,6 +3,19 @@
 All notable changes are recorded here. This project follows
 [semantic versioning](https://semver.org/).
 
+## [2.2.1] - 2026-12-12
+
+### Fixed
+
+- The take-over from `kesteraernoudt/dobiss` missed installations that ran timed covers
+  on the old default. Timed was on unless the option had been saved as off, so an
+  installation that never opened the old options has no `use_timed_covers` key at all,
+  and 2.2.0 left it in basic mode. Such covers are now recognised by the travel times
+  the old timed covers always published.
+- The old "send end position" switch (`send_end_position_cover`) is now taken over as
+  a close time of one second. It overrode the close time in the old integration, so it
+  replaces it here.
+
 ## [2.2.0] - 2026-12-12
 
 ### Added

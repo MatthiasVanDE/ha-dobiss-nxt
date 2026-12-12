@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -24,6 +25,7 @@ from .const import (
     ATTR_DELAY_ON,
     ATTR_OPTION1,
     ATTR_OPTION2,
+    CONF_COVER_CLOSE_TIME,
     CONF_COVER_MODE,
     CONF_COVER_OVERRIDES,
     CONF_COVER_TRAVEL_DOWN,
@@ -35,7 +37,13 @@ from .const import (
     SERVICE_REFRESH,
 )
 from .coordinator import DobissConfigEntry, DobissHub
-from .legacy import legacy_travel_times, uses_timed_covers
+from .legacy import (
+    END_POSITION_CLOSE_TIME,
+    has_legacy_travel_times,
+    legacy_travel_times,
+    reports_end_position,
+    uses_timed_covers,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,41 +105,56 @@ def _async_take_over_legacy_covers(
 ) -> None:
     """Carry over the cover settings kesteraernoudt/dobiss kept elsewhere.
 
-    The old integration's timed mode becomes position mode, and the travel
+    The old integration's timed mode becomes position mode, its "always report
+    the end position" switch becomes the shortest close time, and the travel
     times it kept in each cover's state attributes become per-cover travel
     times. The attributes can only be read from the state restored from the
     previous run, so this has to happen on the first start after switching:
     once this integration has run, the stored state no longer carries them.
 
-    Only fills in what is missing, so anything set in this integration's own
-    options wins. Runs before the platforms are set up, so the covers are built
+    The mode and close time are only taken over while this integration's own
+    cover options were never saved (there is no cover mode yet), and a travel
+    time only for a cover that has none of its own, so nothing set here is ever
+    overwritten. Runs before the platforms are set up, so the covers are built
     with the result, and before the update listener is attached, so the change
     does not trigger a reload.
     """
     options = dict(entry.options)
     taken_over: list[str] = []
 
-    if CONF_COVER_MODE not in options and uses_timed_covers(options):
-        options[CONF_COVER_MODE] = COVER_MODE_POSITION
-        taken_over.append("position mode")
-
-    overrides = dict(options.get(CONF_COVER_OVERRIDES) or {})
     registry = er.async_get(hass)
     restore = async_get_restore_state(hass)
-    imported = 0
+    last_attributes: dict[str, Mapping[str, Any]] = {}
     for cover in hub.client.covers.values():
-        if cover.unique_id in overrides:
-            continue
         entity_id = registry.async_get_entity_id(
             Platform.COVER, DOMAIN, cover.unique_id
         )
         if entity_id is None:
             continue
-        if (stored := _stored_state(restore, entity_id)) is None:
+        if (stored := _stored_state(restore, entity_id)) is not None:
+            last_attributes[cover.unique_id] = stored.attributes
+
+    if CONF_COVER_MODE not in options:
+        saw_timed = any(map(has_legacy_travel_times, last_attributes.values()))
+        if uses_timed_covers(options, saw_timed_covers=saw_timed):
+            options[CONF_COVER_MODE] = COVER_MODE_POSITION
+            taken_over.append("position mode")
+        elif (
+            reports_end_position(options)
+            and options.get(CONF_COVER_CLOSE_TIME) != END_POSITION_CLOSE_TIME
+        ):
+            # The old switch overrode the close time, so it replaces it here.
+            options[CONF_COVER_CLOSE_TIME] = END_POSITION_CLOSE_TIME
+            taken_over.append("end position after every run")
+
+    overrides = dict(options.get(CONF_COVER_OVERRIDES) or {})
+    imported = 0
+    for unique_id, attributes in last_attributes.items():
+        if unique_id in overrides:
             continue
-        if (times := legacy_travel_times(stored.attributes)) is None:
+        if (times := legacy_travel_times(attributes)) is None:
             continue
-        overrides[cover.unique_id] = {
+        overrides[unique_id] = {
             CONF_COVER_TRAVEL_UP: times[0],
             CONF_COVER_TRAVEL_DOWN: times[1],
         }

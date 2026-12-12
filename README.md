@@ -131,17 +131,26 @@ install this one. See [CHANGELOG.md](CHANGELOG.md) for what changed and why.
 
 Cover settings are taken over on the first start after switching (since 2.2.0):
 
-- **Timed covers** (`use_timed_covers`) become *position* mode.
+- **Timed covers** become *position* mode. That includes installations that never
+  saved the old options, where timed was the default: they are recognised by the
+  travel times the old covers published.
 - **Per-cover travel times** that were set as the `travelling_time_up` and
   `travelling_time_down` attributes become per-cover travel times under
   **Options → Cover travel times**. A cover that was still on the old default of
   55 seconds both ways is left on the global travel times.
+- **"Send end position"** (`send_end_position_cover`) becomes a close time of one
+  second: every run longer than that counts as having reached the end stop.
 
-Nothing you have already set in this integration's options is overwritten. The old
-travel times can only be read from the state Home Assistant saved when the old
+Nothing you have already set in this integration's options is overwritten. The log
+shows a line starting with `Took over from kesteraernoudt/dobiss:` listing what was
+carried over.
+
+The old travel times can only be read from the state Home Assistant saved when the old
 integration last ran, so this works on that first start only. If you switched with an
 earlier version, the travel times were not carried over: look up the old attribute
-values in the cover's history and enter them under **Cover travel times**.
+values in the cover's history and enter them under **Cover travel times**. From now on
+that is also where you change them: writing the attributes from the developer tools, as
+the old integration allowed, no longer has any effect.
 
 ## Licence
 

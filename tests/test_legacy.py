@@ -4,19 +4,53 @@ from __future__ import annotations
 
 import pytest
 from legacy import (
+    LEGACY_END_POSITION,
     LEGACY_TRAVEL_DOWN,
     LEGACY_TRAVEL_UP,
     LEGACY_USE_TIMED,
+    has_legacy_travel_times,
     legacy_travel_times,
+    reports_end_position,
     uses_timed_covers,
 )
 
 
-def test_timed_mode_is_recognised() -> None:
-    """Only an explicit true counts as timed mode."""
-    assert uses_timed_covers({LEGACY_USE_TIMED: True})
-    assert not uses_timed_covers({LEGACY_USE_TIMED: False})
-    assert not uses_timed_covers({})
+@pytest.mark.parametrize("saw", [True, False])
+def test_a_saved_timed_option_decides(saw: bool) -> None:
+    """A saved option wins over what the covers' states suggest."""
+    assert uses_timed_covers({LEGACY_USE_TIMED: True}, saw_timed_covers=saw)
+    assert not uses_timed_covers({LEGACY_USE_TIMED: False}, saw_timed_covers=saw)
+
+
+def test_a_missing_timed_option_follows_the_covers() -> None:
+    """Timed was the old default, but a missing option may also mean a new install."""
+    assert uses_timed_covers({}, saw_timed_covers=True)
+    assert not uses_timed_covers({}, saw_timed_covers=False)
+    assert uses_timed_covers({LEGACY_USE_TIMED: None}, saw_timed_covers=True)
+
+
+def test_end_position_option() -> None:
+    """Only an explicit true means "always report the end position"."""
+    assert reports_end_position({LEGACY_END_POSITION: True})
+    assert not reports_end_position({LEGACY_END_POSITION: False})
+    assert not reports_end_position({})
+
+
+@pytest.mark.parametrize(
+    ("attributes", "timed"),
+    [
+        ({LEGACY_TRAVEL_UP: 55, LEGACY_TRAVEL_DOWN: 55, "last_up": True}, True),
+        ({LEGACY_TRAVEL_DOWN: 13}, True),
+        ({"last_up": True, "delta": 58}, False),
+        ({"last_direction_up": True, "last_run_seconds": 59.8}, False),
+        ({"current_position": 40}, False),
+    ],
+)
+def test_old_timed_covers_are_recognised_by_their_state(
+    attributes: dict, timed: bool
+) -> None:
+    """Old timed covers always published their travel times, even the default."""
+    assert has_legacy_travel_times(attributes) is timed
 
 
 def test_travel_times_as_the_issue_reports_them() -> None:
