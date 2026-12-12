@@ -14,10 +14,16 @@ how long each relay was energised. Two modes are offered:
     time of the cover, which is not the same as the time the Dobiss relay stays
     energised: a tubular motor stops itself at its limit switch while the relay
     keeps running for its configured duration.
+
+A Velux is different: its interface takes a command pulse on either relay and
+then runs the motor to the end by itself, and up and down pressed together stop
+it. A Velux is therefore always basic, never claims to be moving, and stops by
+pulsing both relays, as it did in the original integration.
 """
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from typing import Any
 
@@ -58,7 +64,9 @@ async def async_setup_entry(
     positional = settings.mode == COVER_MODE_POSITION
 
     async_add_entities(
-        DobissPositionCover(hub, cover) if positional else DobissBasicCover(hub, cover)
+        DobissPositionCover(hub, cover)
+        if positional and not cover.is_velux
+        else DobissBasicCover(hub, cover)
         for cover in hub.client.covers.values()
         if not hub.is_ignored(cover.up.info.address)
     )
@@ -79,17 +87,27 @@ class DobissCoverBase(DobissEntity, RestoreEntity, CoverEntity):
         self._attr_device_info = hub.child_device_info(
             cover.up.info.unique_id, cover.name
         )
+        if cover.is_window:
+            self._attr_device_class = CoverDeviceClass.WINDOW
         self._was_moving_up = False
         self._was_moving_down = False
 
     @property
-    def is_opening(self) -> bool:
-        """Whether the raise relay is energised."""
+    def is_opening(self) -> bool | None:
+        """Whether the raise relay is energised.
+
+        A Velux relay only carries a command pulse, which says nothing about
+        whether the motor runs, so a Velux does not say.
+        """
+        if self._cover.is_velux:
+            return None
         return self._cover.is_moving_up
 
     @property
-    def is_closing(self) -> bool:
-        """Whether the lower relay is energised."""
+    def is_closing(self) -> bool | None:
+        """Whether the lower relay is energised, except for a Velux."""
+        if self._cover.is_velux:
+            return None
         return self._cover.is_moving_down
 
     @property
@@ -115,13 +133,20 @@ class DobissCoverBase(DobissEntity, RestoreEntity, CoverEntity):
         )
 
     async def async_stop_cover(self, **kwargs: Any) -> None:
-        """Drop both relays, which stops the motor."""
-        await self._hub.client.async_turn_off(
-            self._cover.up.info.address, self._cover.up.info.channel
-        )
-        await self._hub.client.async_turn_off(
-            self._cover.down.info.address, self._cover.down.info.channel
-        )
+        """Stop the motor.
+
+        A cover stops when both relays drop. A Velux stops when up and down are
+        pressed together, so both of its relays are pulsed at the same time.
+        """
+        up, down = self._cover.up.info, self._cover.down.info
+        if self._cover.is_velux:
+            await asyncio.gather(
+                self._hub.client.async_turn_on(up.address, up.channel),
+                self._hub.client.async_turn_on(down.address, down.channel),
+            )
+            return
+        await self._hub.client.async_turn_off(up.address, up.channel)
+        await self._hub.client.async_turn_off(down.address, down.channel)
 
 
 class DobissBasicCover(DobissCoverBase):
@@ -150,6 +175,9 @@ class DobissBasicCover(DobissCoverBase):
         direction = attributes.get(ATTR_LAST_DIRECTION_UP, attributes.get("last_up"))
         if isinstance(direction, bool):
             self._last_direction_up = direction
+        if self._cover.is_velux:
+            # A Velux pulse is not a run, so there is no run length to restore.
+            return
         run = attributes.get(ATTR_LAST_RUN_SECONDS, attributes.get("delta"))
         if isinstance(run, (int, float)) and not isinstance(run, bool):
             self._last_run_seconds = float(run)
@@ -160,7 +188,9 @@ class DobissBasicCover(DobissCoverBase):
         moving_up = self._cover.is_moving_up
         moving_down = self._cover.is_moving_down
 
-        if (moving_up and not self._was_moving_up) or (
+        if self._cover.is_velux:
+            self._follow_velux(moving_up, moving_down)
+        elif (moving_up and not self._was_moving_up) or (
             moving_down and not self._was_moving_down
         ):
             self._last_direction_up = moving_up
@@ -180,19 +210,36 @@ class DobissBasicCover(DobissCoverBase):
         self._was_moving_down = moving_down
         super()._handle_update()
 
+    def _follow_velux(self, moving_up: bool, moving_down: bool) -> None:
+        """Remember the last command a Velux got.
+
+        A pulse on one relay sends the Velux all the way. Both relays at once is
+        the stop command, after which nobody knows where it is.
+        """
+        if moving_up and moving_down:
+            self._last_direction_up = None
+        elif moving_up and not self._was_moving_up:
+            self._last_direction_up = True
+        elif moving_down and not self._was_moving_down:
+            self._last_direction_up = False
+
     @property
     def is_closed(self) -> bool | None:
         """Whether the cover is fully closed, when that can be known.
 
         Returns None while the cover is moving, and also after a run that was
-        too short to have reached an end stop - because then nobody knows.
+        too short to have reached an end stop - because then nobody knows. A
+        Velux reaches its end after any pulse that was not followed by a stop,
+        so for one the length of the pulse does not matter.
         """
         if self._cover.is_moving:
             return None
         close_time = self._hub.cover_settings.close_time
         if close_time <= 0 or self._last_direction_up is None:
             return None
-        if self._last_run_seconds is None or self._last_run_seconds <= close_time:
+        if not self._cover.is_velux and (
+            self._last_run_seconds is None or self._last_run_seconds <= close_time
+        ):
             return None
         return not self._last_direction_up
 

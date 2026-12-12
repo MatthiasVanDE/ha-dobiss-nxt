@@ -119,6 +119,10 @@ def test_cover_pairing_falls_back_to_names(discover_payload) -> None:
     # "Roof window open" and "Roof window dicht" have no locks, so they can
     # only be matched on the Dutch suffix pair the installer used.
     assert "Roof window" in names
+    by_name = {cover.name: cover for cover in covers.values()}
+    assert by_name["Roof window"].is_velux
+    assert by_name["Roof window"].is_window
+    assert not by_name["Living room shutter"].is_velux
 
 
 def test_status_is_applied_and_nulls_are_skipped(

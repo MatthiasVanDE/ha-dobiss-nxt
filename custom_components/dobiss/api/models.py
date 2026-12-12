@@ -22,6 +22,10 @@ from .const import (
 
 _FALSEY_STRINGS = frozenset({"", "0", "false", "no", "off", "null", "none"})
 
+#: How the up output of a Velux pair is named: a shade or shutter, a window.
+_VELUX_WINDOW_SUFFIX: Final = " open"
+_VELUX_UP_SUFFIXES: Final = (" op", _VELUX_WINDOW_SUFFIX)
+
 #: The most power a household grid connection can plausibly carry, in kW. A
 #: three-phase 63 A connection tops out around 43 kW. The NXT has been seen
 #: reporting a monthly peak of 35847 kW, which is not a measurement.
@@ -272,6 +276,23 @@ class DobissCover:
     def is_moving(self) -> bool:
         """Whether either relay is energised."""
         return self.is_moving_up or self.is_moving_down
+
+    @property
+    def is_velux(self) -> bool:
+        """Whether this pair drives a Velux product through its interface.
+
+        Dobiss installers name the up output of a Velux "… op" (shade or
+        shutter) or "… open" (roof window). This is the same test, letter for
+        letter, as in the original integration. For a Velux each relay only
+        sends a command pulse: the motor then runs on by itself, and pressing
+        up and down together stops it.
+        """
+        return self.up.info.name.endswith(_VELUX_UP_SUFFIXES)
+
+    @property
+    def is_window(self) -> bool:
+        """Whether this pair drives a Velux roof window."""
+        return self.up.info.name.endswith(_VELUX_WINDOW_SUFFIX)
 
 
 @dataclass(slots=True)

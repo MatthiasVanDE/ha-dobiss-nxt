@@ -71,6 +71,13 @@ what. It needs the real travel time of each cover, which you have to measure:
 
 Per-cover travel times live under *Options → Cover travel times*.
 
+**Velux.** A pair whose up output is named "… op" (shade or shutter) or "… open" (roof
+window) is a Velux, as in the original integration. Its relays only send a command pulse,
+after which the Velux runs to the end by itself, so it stays basic in either mode and
+reports the direction it was last sent, unless it was stopped in between. Stop pulses
+both relays together, which is the stop command of a Velux interface. Roof windows show
+up as windows.
+
 ## Installation
 
 ### HACS

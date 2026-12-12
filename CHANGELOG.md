@@ -3,6 +3,18 @@
 All notable changes are recorded here. This project follows
 [semantic versioning](https://semver.org/).
 
+## [2.2.3] - 2026-12-12
+
+### Fixed
+
+- Velux covers behave as they did in `kesteraernoudt/dobiss`. A pair whose up output is
+  named "… op" or "… open" is driven through a Velux interface, which takes a command
+  pulse and stops when up and down are pressed together. Stop now pulses both relays
+  instead of dropping them, which a Velux ignores. A Velux stays basic in position mode,
+  because a pulse cannot be timed, and is no longer reported as opening or closing for
+  the length of the pulse. After a pulse it reports the direction it was sent, unless
+  it was stopped. "… open" pairs are roof windows and get the window device class.
+
 ## [2.2.2] - 2026-12-12
 
 ### Changed

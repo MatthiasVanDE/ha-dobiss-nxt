@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import pytest
 from api.const import IconId, SubjectType
-from api.models import EnergySnapshot, SubjectInfo, as_bool, as_float, as_int
+from api.models import (
+    DobissCover,
+    DobissOutput,
+    EnergySnapshot,
+    SubjectInfo,
+    as_bool,
+    as_float,
+    as_int,
+)
 
 
 @pytest.mark.parametrize(
@@ -106,6 +114,47 @@ def test_subject_info_reads_the_cover_lock() -> None:
     )
     assert info.is_cover_up
     assert info.lock_channel == 8
+
+
+def _cover(up_name: str, down_name: str) -> DobissCover:
+    """Pair two outputs of module 7 the way the client does."""
+
+    def _output(name: str, channel: int, icon: int) -> DobissOutput:
+        return DobissOutput(
+            SubjectInfo.from_payload(
+                {
+                    "name": name,
+                    "address": "7",
+                    "channel": str(channel),
+                    "type": "8",
+                    "icons_id": str(icon),
+                },
+                {"id": 1, "name": "Rolluiken"},
+            )
+        )
+
+    return DobissCover(
+        up=_output(up_name, 9, 3), down=_output(down_name, 8, 4), name=up_name
+    )
+
+
+@pytest.mark.parametrize(
+    ("up", "down", "velux", "window"),
+    [
+        ("Velux badkamer op", "Velux badkamer neer", True, False),
+        ("Dakraam open", "Dakraam dicht", True, True),
+        ("Rolluik Bureau Links", "Rolluik Bureau Links", False, False),
+        # The original integration compared letter for letter, and a cover is
+        # stopped differently once it counts as a Velux, so neither is guessed.
+        ("Velux badkamer OP", "Velux badkamer NEER", False, False),
+        ("Rolluik loop", "Rolluik loop", False, False),
+    ],
+)
+def test_velux_is_recognised_by_the_up_name(up, down, velux, window) -> None:
+    """A Velux pair is named "… op"/"… neer" or "… open"/"… dicht"."""
+    cover = _cover(up, down)
+    assert cover.is_velux is velux
+    assert cover.is_window is window
 
 
 def test_energy_snapshot_parses_the_live_payload() -> None:

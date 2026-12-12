@@ -341,7 +341,10 @@ class DobissOptionsFlow(OptionsFlow):
         hub = getattr(self.config_entry, "runtime_data", None)
         if hub is None:
             return {}
+        # A Velux runs by itself after a pulse and is never positioned, so a
+        # travel time would mean nothing for it.
         return {
             cover.unique_id: cover.name
             for cover in sorted(hub.client.covers.values(), key=lambda c: c.name)
+            if not cover.is_velux
         }
