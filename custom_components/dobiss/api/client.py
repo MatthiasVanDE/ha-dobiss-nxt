@@ -115,6 +115,7 @@ class DobissClient:
 
         self._subscribers: dict[SubscriptionKey, list[Callable[[], None]]] = {}
         self._connection_listeners: list[Callable[[bool], None]] = []
+        self._grid_meter_listeners: list[Callable[[bool], None]] = []
         self._connected = False
         self._last_message_at: float = 0.0
 
@@ -387,7 +388,8 @@ class DobissClient:
                 had_grid = self.energy.grid_meter_present
                 if self.energy.apply(line):
                     changed.add(ENERGY_KEY)
-                self._log_grid_meter(had_grid)
+                if self.energy.grid_meter_present != had_grid:
+                    self._grid_meter_changed()
                 continue
             if address == SubjectType.NOTIFICATION and isinstance(line, dict):
                 self.notifications = dict(line)
@@ -414,18 +416,23 @@ class DobissClient:
         for key in changed:
             self._notify(key)
 
-    def _log_grid_meter(self, had_grid: bool) -> None:
-        """Say so when the server stops or starts describing the grid."""
-        has_grid = self.energy.grid_meter_present
-        if had_grid and not has_grid:
-            _LOGGER.warning(
-                "The NXT at %s no longer reports a grid meter: tariff 2 is missing "
-                "and tariff 1 now comes from another meter. The grid sensors are "
-                "unavailable until it does. Check the energy source on the NXT",
-                self.host,
-            )
-        elif has_grid and not had_grid:
-            _LOGGER.info("The NXT at %s reports the grid meter again", self.host)
+    def _grid_meter_changed(self) -> None:
+        """Tell the listeners the server stopped or started describing the grid.
+
+        Whether that deserves a warning depends on whether anyone uses the grid
+        figures, which only the caller knows.
+        """
+        present = self.energy.grid_meter_present
+        _LOGGER.debug(
+            "The NXT at %s %s a grid meter",
+            self.host,
+            "reports" if present else "no longer reports",
+        )
+        for callback in list(self._grid_meter_listeners):
+            try:
+                callback(present)
+            except Exception:
+                _LOGGER.exception("A Dobiss grid meter listener raised")
 
     def _apply_one(
         self, address: int, channel: int, value: Any
@@ -565,6 +572,18 @@ class DobissClient:
         def _remove() -> None:
             with contextlib.suppress(ValueError):
                 self._connection_listeners.remove(callback)
+
+        return _remove
+
+    def add_grid_meter_listener(
+        self, callback: Callable[[bool], None]
+    ) -> Callable[[], None]:
+        """Call ``callback`` when the grid meter disappears or comes back."""
+        self._grid_meter_listeners.append(callback)
+
+        def _remove() -> None:
+            with contextlib.suppress(ValueError):
+                self._grid_meter_listeners.remove(callback)
 
         return _remove
 

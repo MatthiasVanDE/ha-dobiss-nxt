@@ -10,6 +10,8 @@ from api.client import DobissClient
 from api.const import Action
 from api.models import as_int
 
+from .test_models import FALLBACK_FRAME, _grid_frame
+
 
 @pytest.fixture
 def client() -> DobissClient:
@@ -207,3 +209,38 @@ def test_action_enum_values_match_the_documentation() -> None:
     assert Action.TOGGLE == 2
     assert Action.ON_FROM_PIR == 9
     assert Action.ACTIVATE_CALENDAR == 110
+
+
+def test_grid_meter_listeners_hear_each_change_once(client: DobissClient) -> None:
+    """Losing and regaining the grid meter is news once, not on every frame."""
+    heard: list[bool] = []
+    remove = client.add_grid_meter_listener(heard.append)
+
+    client._apply({"209": _grid_frame()})
+    assert heard == []
+
+    client._apply({"209": FALLBACK_FRAME})
+    client._apply({"209": FALLBACK_FRAME})
+    assert heard == [False]
+
+    client._apply({"209": _grid_frame()})
+    assert heard == [False, True]
+
+    remove()
+    client._apply({"209": FALLBACK_FRAME})
+    assert heard == [False, True]
+
+
+def test_a_failing_grid_meter_listener_does_not_stop_the_others(
+    client: DobissClient,
+) -> None:
+    """One broken listener must not keep the news from the rest."""
+    heard: list[bool] = []
+
+    def _broken(_present: bool) -> None:
+        raise RuntimeError("boom")
+
+    client.add_grid_meter_listener(_broken)
+    client.add_grid_meter_listener(heard.append)
+    client._apply({"209": FALLBACK_FRAME})
+    assert heard == [False]

@@ -65,3 +65,24 @@ WATCHDOG_INTERVAL: Final = 60.0
 #: Silence longer than this, while the socket claims to be open, means the
 #: connection is wedged and should be cycled.
 SILENCE_BEFORE_RECONNECT: Final = 180.0
+
+#: Energy sensors that describe the grid connection. They go unavailable while
+#: the server has fallen back to another meter, because what it reports then is
+#: that meter, not the grid.
+GRID_ENERGY_KEYS: Final = frozenset(
+    (
+        "power_usage",
+        "power_production",
+        "energy_usage_high",
+        "energy_usage_low",
+        "energy_production_high",
+        "energy_production_low",
+        "peak_current",
+        "peak_forecast",
+        "today_usage",
+        "today_production",
+        "yesterday_usage",
+        "yesterday_production",
+        "self_consumption",
+    )
+)

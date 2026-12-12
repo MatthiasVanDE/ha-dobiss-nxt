@@ -8,10 +8,11 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_HOST, EVENT_HOMEASSISTANT_STOP
+from homeassistant.const import CONF_HOST, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -37,6 +38,7 @@ from .const import (
     DEFAULT_COVER_TRAVEL,
     DEFAULT_IGNORE_ZIGBEE,
     DOMAIN,
+    GRID_ENERGY_KEYS,
     MANUFACTURER,
     SILENCE_BEFORE_RECONNECT,
     WATCHDOG_INTERVAL,
@@ -87,6 +89,8 @@ class DobissHub:
         self._unsub_watchdog: Any = None
         self._server_device_id: str | None = None
         self._shutting_down = False
+        # Before the first status, which may already lack the grid meter.
+        self.client.add_grid_meter_listener(self._handle_grid_meter_change)
 
     # -- lifecycle ---------------------------------------------------------
     async def async_setup(self) -> None:
@@ -164,6 +168,45 @@ class DobissHub:
                 self.client.host,
             )
         async_dispatcher_send(self.hass, signal_availability(self.entry.entry_id))
+
+    @callback
+    def _handle_grid_meter_change(self, present: bool) -> None:
+        """Warn about a lost grid meter, unless nobody uses the grid sensors."""
+        if present:
+            _LOGGER.info("The NXT at %s reports the grid meter again", self.host)
+            return
+        if not self._grid_sensors_in_use():
+            _LOGGER.debug(
+                "The NXT at %s no longer reports a grid meter; every grid sensor "
+                "is disabled, so there is nothing to warn about",
+                self.host,
+            )
+            return
+        _LOGGER.warning(
+            "The NXT at %s no longer reports a grid meter: tariff 2 is missing "
+            "and tariff 1 now comes from another meter. The grid sensors are "
+            "unavailable until it does. Check the energy source on the NXT, or "
+            "disable the grid sensors if you do not use them",
+            self.host,
+        )
+
+    def _grid_sensors_in_use(self) -> bool:
+        """Whether any grid sensor is enabled.
+
+        A sensor without a registry entry is about to be created, enabled, so
+        on a first setup it counts as in use.
+        """
+        registry = er.async_get(self.hass)
+        for key in GRID_ENERGY_KEYS:
+            entity_id = registry.async_get_entity_id(
+                Platform.SENSOR, DOMAIN, f"{self.host}_energy_{key}"
+            )
+            if entity_id is None:
+                return True
+            entry = registry.async_get(entity_id)
+            if entry is not None and not entry.disabled:
+                return True
+        return False
 
     async def _async_watchdog(self, _now: Any = None) -> None:
         """Cycle a connection that is open but has gone quiet.

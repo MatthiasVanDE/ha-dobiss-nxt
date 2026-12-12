@@ -47,6 +47,8 @@ with another meter it knows, such as a sub-meter on a heat pump, and reports tha
 if it were the grid. You can tell from the frame: tariff 2 goes missing. The grid
 sensors then turn unavailable and a warning is logged, rather than feeding a heat pump's
 meter into your statistics. Check the energy configuration on the NXT when you see it.
+If you do not use the NXT's energy panel, disable the grid sensors instead: with all of
+them disabled, the warning is no longer logged.
 Readings no household connection could produce (a register that runs backwards or leaps
 thousands of kWh, a peak of 30 000 kW) are dropped as well.
 

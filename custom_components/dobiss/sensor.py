@@ -32,6 +32,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import ENERGY_KEY, EnergySnapshot, TemperatureZone
+from .const import GRID_ENERGY_KEYS
 from .coordinator import DobissConfigEntry, DobissHub
 from .entity import DobissEntity
 
@@ -43,17 +44,12 @@ class DobissEnergySensorDescription(SensorEntityDescription):
     value_fn: Callable[[EnergySnapshot], float | None]
     available_fn: Callable[[EnergySnapshot], bool] = lambda _: True
     attributes_fn: Callable[[EnergySnapshot], dict[str, Any]] | None = None
-    #: Whether the figure describes the grid connection. Those go unavailable
-    #: while the server has fallen back to another meter, because what it
-    #: reports then is that meter, not the grid.
-    grid: bool = False
 
 
 ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="power_usage",
         translation_key="power_usage",
-        grid=True,
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.WATT,
         state_class=SensorStateClass.MEASUREMENT,
@@ -62,7 +58,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="power_production",
         translation_key="power_production",
-        grid=True,
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.WATT,
         state_class=SensorStateClass.MEASUREMENT,
@@ -80,7 +75,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="energy_usage_high",
         translation_key="energy_usage_high",
-        grid=True,
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         state_class=SensorStateClass.TOTAL_INCREASING,
@@ -89,7 +83,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="energy_usage_low",
         translation_key="energy_usage_low",
-        grid=True,
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         state_class=SensorStateClass.TOTAL_INCREASING,
@@ -98,7 +91,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="energy_production_high",
         translation_key="energy_production_high",
-        grid=True,
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         state_class=SensorStateClass.TOTAL_INCREASING,
@@ -107,7 +99,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="energy_production_low",
         translation_key="energy_production_low",
-        grid=True,
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         state_class=SensorStateClass.TOTAL_INCREASING,
@@ -125,7 +116,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="peak_current",
         translation_key="peak_current",
-        grid=True,
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.KILO_WATT,
         state_class=SensorStateClass.MEASUREMENT,
@@ -134,7 +124,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="peak_forecast",
         translation_key="peak_forecast",
-        grid=True,
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.KILO_WATT,
         state_class=SensorStateClass.MEASUREMENT,
@@ -158,7 +147,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="today_usage",
         translation_key="today_usage",
-        grid=True,
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         state_class=SensorStateClass.TOTAL_INCREASING,
@@ -167,7 +155,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="today_production",
         translation_key="today_production",
-        grid=True,
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         state_class=SensorStateClass.TOTAL_INCREASING,
@@ -176,7 +163,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="yesterday_usage",
         translation_key="yesterday_usage",
-        grid=True,
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -185,7 +171,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="yesterday_production",
         translation_key="yesterday_production",
-        grid=True,
         device_class=SensorDeviceClass.ENERGY,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -194,7 +179,6 @@ ENERGY_SENSORS: tuple[DobissEnergySensorDescription, ...] = (
     DobissEnergySensorDescription(
         key="self_consumption",
         translation_key="self_consumption",
-        grid=True,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda e: e.own_percentage,
@@ -267,7 +251,7 @@ class DobissEnergySensor(DobissEntity, SensorEntity):
         if not super().available:
             return False
         return (
-            not self.entity_description.grid
+            self.entity_description.key not in GRID_ENERGY_KEYS
             or self._hub.client.energy.grid_meter_present
         )
 

@@ -3,6 +3,15 @@
 All notable changes are recorded here. This project follows
 [semantic versioning](https://semver.org/).
 
+## [2.2.2] - 2026-12-12
+
+### Changed
+
+- The warning that the NXT no longer reports a grid meter is only logged while at least
+  one grid sensor is enabled. With all of them disabled, nobody is affected, so it is
+  a debug line instead. It used to appear after every restart, also for anyone who had
+  disabled the grid sensors because they do not use the NXT's energy panel.
+
 ## [2.2.1] - 2026-12-12
 
 ### Fixed
