@@ -130,6 +130,7 @@ data:
 | NXT version | Result |
 |---|---|
 | 4.30 | Developed and tested against it |
+| 4.41 | Works with 2.2.4, no changes needed: discovery, live status, lights and opening/closing covers checked; stopping a cover midway not tested separately |
 
 Older versions should work as long as the developer API can be enabled: before NXT 3.0
 the server does not say which outputs form a cover, and the integration then pairs them
